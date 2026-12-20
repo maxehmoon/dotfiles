@@ -1,0 +1,22 @@
+cmake_minimum_required(VERSION 3.22)
+project(GraphitePreview LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_AUTOMOC ON)
+find_package(Qt6 REQUIRED COMPONENTS Quick Qml Widgets)
+find_path(PLASMA_HEADERS Plasma/Plasma PATH_SUFFIXES Plasma REQUIRED)
+find_library(PLASMA_LIBRARY Plasma REQUIRED)
+find_package(LayerShellQt REQUIRED)
+find_package(KF6IconThemes REQUIRED)
+find_package(KF6I18n REQUIRED)
+find_package(KF6Service REQUIRED)
+find_package(KF6Screen REQUIRED)
+
+add_library(graphite MODULE plugin/extension.cpp plugin/previewprocess.cpp)
+target_link_libraries(graphite PRIVATE Qt6::Qml KF6::Screen)
+add_executable(graphite-preview preview/main.cpp)
+target_include_directories(graphite-preview PRIVATE ${PLASMA_HEADERS})
+qt_add_resources(graphite-preview preview_resources PREFIX "/preview" BASE "preview"
+  FILES preview/Preview.qml preview/Capture.qml)
+target_compile_definitions(graphite-preview PRIVATE LATTE_LAYERSHELL_HAS_SET_SCREEN LATTE_LAYERSHELL_HAS_DESIRED_SIZE LATTE_LAYERSHELL_HAS_ACTIVATE_ON_SHOW)
+target_link_libraries(graphite-preview PRIVATE Qt6::Widgets Qt6::Quick Qt6::Qml
+  ${PLASMA_LIBRARY} LayerShellQt::Interface KF6::IconThemes KF6::I18n KF6::I18nQml KF6::Service)

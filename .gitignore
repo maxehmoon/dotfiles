@@ -1,0 +1,15 @@
+/build/
+/stage/
+*.so
+*.o
+*.a
+*.tar.*
+*.bak
+*.log
+*.db*
+*.sqlite*
+.env*
+node_modules/
+__pycache__/
+*.pyc
+**/pkg/

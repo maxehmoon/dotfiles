@@ -1,0 +1,62 @@
+{
+  "$schema": "https://vicinae.com/schemas/config.json",
+  "close_on_focus_loss": true,
+  "pop_to_root_on_close": false,
+  "pop_to_root_timeout": 5,
+  "tray": {
+    "enabled": false
+  },
+  "font": {
+    "normal": {
+      "family": "Inter",
+      "size": 10.5
+    }
+  },
+  "theme": {
+    "dark": {
+      "name": "cast-dark"
+    }
+  },
+  "telemetry": {
+    "system_info": false
+  },
+  "launcher_window": {
+    "rounding": 26,
+    "opacity": 0.64,
+    "client_side_decorations": {
+      "shadow_size": 22
+    },
+    "size": {
+      "width": 750,
+      "height": 475
+    },
+    "compact_mode": {
+      "enabled": false
+    },
+    "material": "blur",
+    "clock": {
+      "enabled": false,
+      "interval": 60
+    }
+  },
+  "keybinds": {
+    "toggle-action-panel": "control+K"
+  },
+  "providers": {
+    "@leonkohli/store.vicinae.process-manager": {
+      "entrypoints": {
+        "kill": {
+          "enabled": false
+        }
+      }
+    },
+    "ai-commands": {
+      "enabled": false
+    },
+    "clipboard": {
+      "preferences": {
+        "monitoring": true
+      }
+    }
+  }
+}

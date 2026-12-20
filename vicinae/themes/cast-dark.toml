@@ -1,0 +1,55 @@
+[meta]
+version = 1
+name = "Cast Dark"
+description = "Smoked glass with a continuous search and results surface"
+variant = "dark"
+
+[colors.core]
+background = "#1B1B1D"
+foreground = "#FAFAFB"
+secondary_background = "#262628"
+border = "#151517"
+accent = "#A38AFF"
+accent_foreground = "#130E20"
+
+[colors.main_window]
+border = "#48484B"
+footer = { background = "#151517" }
+
+[colors.accents]
+blue = "#4AA3FF"
+green = "#54D968"
+magenta = "#FF668B"
+orange = "#FFAD42"
+purple = "#C88AFF"
+red = "#FF6A60"
+yellow = "#FFD43B"
+cyan = "#5CC8F7"
+
+[colors.text]
+muted = "#A8A8AC"
+placeholder = "#9C9C9F"
+selection = { background = "#425A86", foreground = "#FFFFFF" }
+
+[colors.input]
+border = "#454547"
+border_focus = "colors.core.accent"
+
+[colors.list.item.hover]
+background = "#29292B"
+
+[colors.list.item.selection]
+background = "#363638"
+foreground = "#FFFFFF"
+secondary_background = "#474749"
+secondary_foreground = "#BDBDC1"
+
+[colors.shortcut]
+border = "#454548"
+
+[colors.grid.item]
+background = "#2A2A2D"
+selection = { outline = "#88888B" }
+
+[colors.scrollbars]
+background = "#575759"

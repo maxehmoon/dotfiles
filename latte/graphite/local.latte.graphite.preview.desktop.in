@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Graphite Window Previews for Latte
+Exec="@PREVIEW@"
+Icon=org.kde.latte-dock-ng
+NoDisplay=true
+StartupNotify=false
+Terminal=false
+Type=Application
+X-KDE-Wayland-Interfaces=zkde_screencast_unstable_v1

@@ -1,0 +1,27 @@
+# Experimental LibrePods microphone support from upstream pull request #888.
+pkgname=librepods-hires
+pkgver=0.1.0.pr888.d12d411
+pkgrel=1
+pkgdesc='LibrePods with experimental high-resolution AirPods microphone support'
+arch=('x86_64')
+url='https://github.com/librepods-org/librepods/pull/888'
+license=('AGPL-3.0-or-later')
+depends=('bluez' 'dbus' 'ffmpeg' 'glibc' 'hicolor-icon-theme' 'libgcc' 'libpulse' 'pipewire-pulse')
+makedepends=('clang' 'rust' 'cargo')
+provides=('librepods')
+conflicts=('librepods')
+_commit=d12d4111eca85e69c6993d3fc015991f0eefec8b
+source=("$pkgname-$_commit.tar.gz::https://codeload.github.com/borislisandro/librepods/tar.gz/$_commit")
+sha256sums=('87a373cd960a6dd13acd0dfcfec7f40aad703c3bee63702eac0fe321406edc3a')
+
+build() {
+    cd "librepods-$_commit/linux-rust"
+    cargo build --release --locked --target-dir target
+}
+
+package() {
+    cd "librepods-$_commit/linux-rust"
+    install -Dm755 target/release/librepods "$pkgdir/usr/bin/librepods"
+    install -Dm644 assets/me.kavishdevar.librepods.desktop "$pkgdir/usr/share/applications/me.kavishdevar.librepods.desktop"
+    install -Dm644 assets/icon.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/me.kavishdevar.librepods.png"
+}

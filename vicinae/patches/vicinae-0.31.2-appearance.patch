@@ -1,0 +1,805 @@
+diff --git a/src/server/src/ui/qml/accessories/ClipboardFilterAccessory.qml b/src/server/src/ui/qml/accessories/ClipboardFilterAccessory.qml
+index cb9fb87..ddfc57a 100644
+--- a/src/server/src/ui/qml/accessories/ClipboardFilterAccessory.qml
++++ b/src/server/src/ui/qml/accessories/ClipboardFilterAccessory.qml
+@@ -5,7 +5,9 @@ import Vicinae
+ SearchableDropdown {
+     id: root
+     compact: true
+-    minimumWidth: 100
++    plain: true
++    popupSurface: "popover"
++    popupMinimumWidth: 172
+ 
+     readonly property var _host: Launcher.commandViewHost
+ 
+diff --git a/src/server/src/ui/qml/controls/CompletionPopup.qml b/src/server/src/ui/qml/controls/CompletionPopup.qml
+index 7d5c0be..94bd885 100644
+--- a/src/server/src/ui/qml/controls/CompletionPopup.qml
++++ b/src/server/src/ui/qml/controls/CompletionPopup.qml
+@@ -167,6 +167,7 @@ Popup {
+ 
+     background: PopoverBackground {
+         surfaceComponent: materialImpl.style.backgroundComponent
++        frostedOpacity: Launcher.commandViewHost instanceof ClipboardHistoryViewHost ? 1 : 0.85
+         popup: root
+ 
+         Loader {
+diff --git a/src/server/src/ui/qml/controls/ContentDivider.qml b/src/server/src/ui/qml/controls/ContentDivider.qml
+index 5adb50b..5845951 100644
+--- a/src/server/src/ui/qml/controls/ContentDivider.qml
++++ b/src/server/src/ui/qml/controls/ContentDivider.qml
+@@ -12,6 +12,7 @@ Item {
+ 
+     Loader {
+         id: renderer
++        visible: !(Launcher.commandViewHost instanceof ClipboardHistoryViewHost)
+         anchors.fill: parent
+         sourceComponent: root.appearance.dividerComponent ?? defaultDivider
+     }
+diff --git a/src/server/src/ui/qml/controls/PopoverBackground.qml b/src/server/src/ui/qml/controls/PopoverBackground.qml
+index 044710b..7e1b712 100644
+--- a/src/server/src/ui/qml/controls/PopoverBackground.qml
++++ b/src/server/src/ui/qml/controls/PopoverBackground.qml
+@@ -28,7 +28,7 @@ Item {
+         const r = launcher.launcherRect;
+         return _windowOrigin.x < r.x || _windowOrigin.y < r.y || _windowOrigin.x + bg.width > r.x + r.width || _windowOrigin.y + bg.height > r.y + r.height;
+     }
+-    readonly property bool frosted: !nativeWindow && backdrop !== null && !outsideLauncher
++    readonly property bool frosted: frostedOpacity < 1 && !nativeWindow && backdrop !== null && !outsideLauncher
+     readonly property int backdropPad: 96
+ 
+     // bg's origin in backdrop coordinates.
+diff --git a/src/server/src/ui/qml/controls/SearchableDropdown.qml b/src/server/src/ui/qml/controls/SearchableDropdown.qml
+index 466336d..1f998dd 100644
+--- a/src/server/src/ui/qml/controls/SearchableDropdown.qml
++++ b/src/server/src/ui/qml/controls/SearchableDropdown.qml
+@@ -17,6 +17,7 @@ Item {
+     signal popupClosed
+ 
+     property bool compact: false
++    property bool plain: false
+     property bool flat: false
+     property real minimumWidth: 0
+     property alias preferredPopupEdge: completionPopup.preferredEdge
+@@ -69,7 +70,7 @@ Item {
+     FormInputBackground {
+         anchors.fill: triggerButton
+         radius: triggerButton.radius
+-        filled: !root.flat && (root.filled || root.compact)
++        filled: !root.plain && !root.flat && (root.filled || root.compact)
+         opacity: root.readOnly ? 0.5 : 1.0
+     }
+ 
+@@ -81,9 +82,9 @@ Item {
+         width: root.compact ? root.width : implicitWidth
+         height: root.compact ? 28 : implicitHeight
+         radius: root.compact ? 6 : 8
+-        color: root.flat && !root.readOnly && (buttonMouseArea.containsMouse || completionPopup.visible) ? Config.withAlpha(Theme.foreground, 0.08) : "transparent"
++        color: !root.plain && root.flat && !root.readOnly && (buttonMouseArea.containsMouse || completionPopup.visible) ? Config.withAlpha(Theme.foreground, 0.08) : "transparent"
+         border.color: root.hasError ? FormInputStyle.errorBorder : (root.activeFocus || completionPopup.visible ? FormInputStyle.focusBorder : (root.compact ? FormInputStyle.compactBorder : FormInputStyle.border))
+-        border.width: !root.flat || root.hasError || root.activeFocus ? 1 : 0
++        border.width: !root.plain && (!root.flat || root.hasError || root.activeFocus) ? 1 : 0
+ 
+         RowLayout {
+             id: buttonRow
+@@ -111,8 +112,8 @@ Item {
+             ViciImage {
+                 source: completionPopup.visible ? Img.icon(BuiltinIcon.ChevronUp) : Img.icon(BuiltinIcon.ChevronDown)
+                 opacity: completionPopup.visible || (buttonMouseArea.containsMouse && !root.readOnly) ? 1.0 : 0.5
+-                Layout.preferredWidth: 10
+-                Layout.preferredHeight: 10
++                Layout.preferredWidth: root.plain ? 14 : 10
++                Layout.preferredHeight: root.plain ? 14 : 10
+             }
+         }
+ 
+diff --git a/src/server/src/ui/qml/launcher/Footer.qml b/src/server/src/ui/qml/launcher/Footer.qml
+index 9ce1c0f..7184d84 100644
+--- a/src/server/src/ui/qml/launcher/Footer.qml
++++ b/src/server/src/ui/qml/launcher/Footer.qml
+@@ -1,69 +1,108 @@
+ pragma ComponentBehavior: Bound
+ import QtQuick
++import QtQuick.Controls
+ import QtQuick.Layouts
+ import Vicinae
+ 
+ Item {
+-    RowLayout {
+-        anchors.fill: parent
+-        anchors.leftMargin: 16
+-        anchors.rightMargin: 16
+-        spacing: 4
++    id: root
+ 
+-        Item {
+-            Layout.fillWidth: true
+-            Layout.fillHeight: true
++    component Capsule: Rectangle {
++        height: root.height
++        radius: height / 2
++        border.width: 1
++        border.color: Config.withAlpha(Theme.foreground, 0.13)
++        gradient: Gradient {
++            GradientStop {
++                position: 0
++                color: Qt.tint(Theme.background, Config.withAlpha(Theme.foreground, 0.18))
++            }
++            GradientStop {
++                position: 1
++                color: Qt.tint(Theme.background, Config.withAlpha(Theme.foreground, 0.10))
++            }
++        }
++    }
+ 
+-            FooterNavStatus {
+-                visible: !Launcher.toastActive
+-                clickable: Launcher.atRoot
+-                availableWidth: parent.width
+-                anchors.verticalCenter: parent.verticalCenter
+-                onClicked: Launcher.openFooterMenu()
++    Capsule {
++        width: height
++        visible: Launcher.atRoot && !Launcher.toastActive
++
++        AbstractButton {
++            id: menuButton
++            anchors.fill: parent
++            Accessible.name: qsTr("Vicinae menu")
++            focusPolicy: Qt.NoFocus
++            hoverEnabled: true
++            onClicked: Launcher.openFooterMenu()
++            background: Rectangle {
++                radius: height / 2
++                color: Config.withAlpha(Theme.foreground, menuButton.down || Launcher.footerPanel.open ? 0.14 : menuButton.hovered ? 0.08 : 0)
+             }
++            contentItem: Item {
++                Column {
++                    anchors.centerIn: parent
++                    spacing: 4
+ 
+-            FooterToast {
+-                visible: Launcher.toastActive
+-                anchors.verticalCenter: parent.verticalCenter
+-                width: parent.width
++                    Rectangle {
++                        width: 14
++                        height: 1
++                        color: Theme.foreground
++                    }
++                    Rectangle {
++                        width: 9
++                        height: 1
++                        color: Theme.foreground
++                    }
++                }
+             }
+         }
++    }
+ 
+-        FooterButton {
+-            id: primaryButton
+-            visible: Launcher.actionPanel.primaryActionTitle !== ""
+-            Layout.alignment: Qt.AlignVCenter
+-            label: Launcher.actionPanel.primaryActionTitle
+-            shortcutTokens: Launcher.actionPanel.primaryActionShortcutTokens
+-            highlighted: true
+-            onClicked: Launcher.actionPanel.executePrimaryAction()
++    Capsule {
++        width: Math.min(Math.ceil(toast.naturalWidth + 24), actions.visible ? actions.x - 8 : root.width)
++        visible: Launcher.toastActive && width >= 44
++
++        FooterToast {
++            id: toast
++            anchors.fill: parent
++            anchors.leftMargin: 12
++            anchors.rightMargin: 12
++            constrained: true
+         }
++    }
+ 
+-        Rectangle {
+-            visible: primaryButton.visible && actionsButton.visible
+-            Layout.alignment: Qt.AlignVCenter
+-            Layout.preferredWidth: 1
+-            Layout.preferredHeight: 12
+-            opacity: primaryButton.hovered || actionsButton.hovered || actionsButton.backgrounded ? 0 : 0.35
+-            color: Config.withAlpha(Theme.textMuted, Config.windowOpacity)
++    Capsule {
++        id: actions
++        anchors.right: parent.right
++        width: Math.min(actionRow.implicitWidth + 8, root.width * 0.65)
++        visible: Launcher.actionPanel.primaryActionTitle !== "" || Launcher.actionPanel.hasMultipleActions
+ 
+-            Behavior on opacity {
+-                NumberAnimation {
+-                    duration: 200
+-                    easing.type: Easing.OutCubic
+-                }
++        RowLayout {
++            id: actionRow
++            anchors.fill: parent
++            anchors.margins: 4
++            spacing: 0
++
++            FooterButton {
++                id: primaryButton
++                visible: Launcher.actionPanel.primaryActionTitle !== ""
++                Layout.fillWidth: true
++                label: Launcher.actionPanel.primaryActionTitle
++                shortcutTokens: Launcher.actionPanel.primaryActionShortcutTokens
++                highlighted: true
++                onClicked: Launcher.actionPanel.executePrimaryAction()
+             }
+-        }
+ 
+-        FooterButton {
+-            id: actionsButton
+-            visible: Launcher.actionPanel.hasMultipleActions
+-            Layout.alignment: Qt.AlignVCenter
+-            label: qsTr("Actions")
+-            shortcutTokens: Keybinds.toggleActionPanelTokens
+-            highlighted: Launcher.actionPanel.open
+-            backgrounded: Launcher.actionPanel.open
+-            onClicked: Launcher.actionPanel.toggle(true)
++            FooterButton {
++                id: actionsButton
++                visible: Launcher.actionPanel.hasMultipleActions
++                label: qsTr("Actions")
++                shortcutTokens: Keybinds.toggleActionPanelTokens
++                highlighted: Launcher.actionPanel.open
++                backgrounded: Launcher.actionPanel.open
++                onClicked: Launcher.actionPanel.toggle(true)
++            }
+         }
+     }
+ }
+diff --git a/src/server/src/ui/qml/launcher/FooterButton.qml b/src/server/src/ui/qml/launcher/FooterButton.qml
+index 950b8ba..6ed9573 100644
+--- a/src/server/src/ui/qml/launcher/FooterButton.qml
++++ b/src/server/src/ui/qml/launcher/FooterButton.qml
+@@ -1,5 +1,6 @@
+ pragma ComponentBehavior: Bound
+ import QtQuick
++import QtQuick.Layouts
+ import Vicinae
+ 
+ Item {
+@@ -18,7 +19,7 @@ Item {
+ 
+     readonly property bool hovered: mouseArea.containsMouse
+     readonly property int horizontalPadding: 8
+-    readonly property int buttonHeight: 28
++    readonly property int buttonHeight: 26
+ 
+     implicitWidth: row.implicitWidth + 2 * horizontalPadding
+     implicitHeight: buttonHeight
+@@ -26,27 +27,34 @@ Item {
+     Rectangle {
+         anchors.fill: parent
+         visible: root.hovered || root.backgrounded
+-        radius: 6
+-        color: Qt.rgba(Theme.listItemHoverBg.r, Theme.listItemHoverBg.g, Theme.listItemHoverBg.b, Config.windowOpacity)
++        radius: height / 2
++        color: Config.withAlpha(Theme.foreground, 0.1)
+     }
+ 
+-    Row {
++    RowLayout {
+         id: row
+-        anchors.centerIn: parent
++        anchors.fill: parent
++        anchors.leftMargin: root.horizontalPadding
++        anchors.rightMargin: root.horizontalPadding
+         spacing: 6
+ 
+         Text {
+             text: root.label
+-            color: root.highlighted ? Theme.foreground : Theme.textMuted
++            Layout.fillWidth: true
++            elide: Text.ElideRight
++            font.weight: root.highlighted ? Font.Medium : Font.Normal
++            color: root.highlighted ? Theme.foreground : Config.withAlpha(Theme.foreground, 0.76)
+             font.family: Theme.fontFamily
+             font.pointSize: Theme.smallerFontSize
+-            anchors.verticalCenter: parent.verticalCenter
+         }
+ 
+         ShortcutBadge {
+             visible: root.shortcutTokens && root.shortcutTokens.length > 0
+             tokens: root.shortcutTokens
+-            anchors.verticalCenter: parent.verticalCenter
++            keycapSize: 18
++            contentColor: Config.withAlpha(Theme.foreground, 0.85)
++            surfaceColor: Config.withAlpha(Theme.foreground, 0.04)
++            borderColor: Config.withAlpha(Theme.foreground, 0.21)
+         }
+     }
+ 
+diff --git a/src/server/src/ui/qml/launcher/LauncherAppearance.qml b/src/server/src/ui/qml/launcher/LauncherAppearance.qml
+index 174f193..b3f3241 100644
+--- a/src/server/src/ui/qml/launcher/LauncherAppearance.qml
++++ b/src/server/src/ui/qml/launcher/LauncherAppearance.qml
+@@ -7,12 +7,12 @@ QtObject {
+     property color windowBackground: Config.withAlpha(Theme.background, Config.windowOpacity)
+     property Component dividerComponent: null
+     property int searchBarHeight: 60
+-    property bool searchDividerVisible: true
++    property bool searchDividerVisible: false
+     property bool overlaySearchBar: false
+     property int outerBorderWidth: Theme.mainWindowOuterBorder.a > 0 ? 1 : 0
+     property int contentInset: Config.borderWidth + outerBorderWidth
+     property bool floatingStatusBar: Config.floatingStatusBar
+-    property int contentBottomInset: 0
++    property int contentBottomInset: layered ? 20 : 0
+ 
+     property int rowInset: 6
+     property int rowRadius: 10
+@@ -32,7 +32,9 @@ QtObject {
+     property color gridSelectionFill: gridFill
+     property color gridHoverFill: gridFill
+     property Component gridContentEffect: null
+-    property color delegateBackdrop: Config.withAlpha(Theme.background, Config.windowOpacity)
+-    property color selectionFill: Config.withAlpha(Theme.listItemSelectionBg, Config.surfaceOpacity)
+-    property color hoverFill: Config.withAlpha(Theme.listItemHoverBg, Config.surfaceOpacity)
++    // A faded layer is composited over the window, so its rows need a clear backdrop.
++    property bool layered: false
++    property color delegateBackdrop: layered ? "transparent" : Config.withAlpha(Theme.background, Config.windowOpacity)
++    property color selectionFill: layered && Config.blurEnabled ? Config.withAlpha(Theme.foreground, 0.08) : Config.withAlpha(Theme.listItemSelectionBg, Config.surfaceOpacity)
++    property color hoverFill: layered && Config.blurEnabled ? Config.withAlpha(Theme.foreground, 0.04) : Config.withAlpha(Theme.listItemHoverBg, Config.surfaceOpacity)
+ }
+diff --git a/src/server/src/ui/qml/launcher/LauncherStatusBar.qml b/src/server/src/ui/qml/launcher/LauncherStatusBar.qml
+index c21cd04..2e88a48 100644
+--- a/src/server/src/ui/qml/launcher/LauncherStatusBar.qml
++++ b/src/server/src/ui/qml/launcher/LauncherStatusBar.qml
+@@ -1,65 +1,19 @@
+ pragma ComponentBehavior: Bound
+ import QtQuick
+-import QtQuick.Effects
+ import Vicinae
+ 
+ Item {
+     id: root
+-    required property Item backdrop
+-    required property int windowRadius
+-    required property int windowHeight
+-    required property int windowWidth
+     required property int inset
+     readonly property alias popupAnchor: footer
+-    implicitHeight: 41 + root.inset
+-    clip: true
+-
+-    readonly property int backdropPad: 64
+-
+-    ShaderEffectSource {
+-        id: statusBarBackdrop
+-        visible: false
+-        sourceItem: Config.floatingStatusBar ? root.backdrop : null
+-        sourceRect: Qt.rect(-root.inset, root.backdrop.height - (root.height - root.inset) - root.backdropPad, root.width, root.height + root.backdropPad)
+-        textureSize: Qt.size(Math.max(1, Math.round(root.width / 10)), Math.max(1, Math.round((root.height + root.backdropPad) / 10)))
+-    }
+-
+-    MultiEffect {
+-        visible: Config.floatingStatusBar
+-        y: -root.backdropPad
+-        width: root.width
+-        height: root.height + root.backdropPad
+-        source: statusBarBackdrop
+-        autoPaddingEnabled: false
+-        blurEnabled: true
+-        blur: 1.0
+-        blurMax: 64
+-
+-        layer.enabled: true
+-        layer.effect: MultiEffect {
+-            autoPaddingEnabled: false
+-            blurEnabled: true
+-            blur: 1.0
+-            blurMax: 64
+-            maskEnabled: true
+-            maskSource: statusBarBlurMask
+-        }
+-    }
+-
+-    Rectangle {
+-        width: root.windowWidth
+-        height: root.windowHeight
+-        anchors.bottom: parent.bottom
+-        radius: root.windowRadius
+-        color: Config.withAlpha(Theme.statusBarBackground, (Config.floatingStatusBar ? 0.78 : 1.0) * Config.windowOpacity)
+-    }
+-
+-    ViciDivider {
+-        anchors.top: parent.top
+-        anchors.left: parent.left
+-        anchors.right: parent.right
+-        anchors.leftMargin: root.inset
+-        anchors.rightMargin: root.inset
++    implicitHeight: 48 + root.inset
++
++    // Keep clicks between the controls from activating a faded result underneath.
++    MouseArea {
++        anchors.fill: parent
++        hoverEnabled: true
++        acceptedButtons: Qt.AllButtons
++        onWheel: wheel => wheel.accepted = false
+     }
+ 
+     Footer {
+@@ -67,25 +21,9 @@ Item {
+         anchors.left: parent.left
+         anchors.right: parent.right
+         anchors.bottom: parent.bottom
+-        anchors.leftMargin: root.inset
+-        anchors.rightMargin: root.inset
+-        anchors.bottomMargin: root.inset
+-        height: 40
+-    }
+-
+-    Item {
+-        id: statusBarBlurMask
+-        width: root.width
+-        height: root.height + root.backdropPad
+-        visible: false
+-        layer.enabled: true
+-
+-        Rectangle {
+-            width: root.windowWidth
+-            height: root.windowHeight
+-            anchors.bottom: parent.bottom
+-            radius: root.windowRadius
+-            color: "white"
+-        }
++        anchors.leftMargin: root.inset + 8
++        anchors.rightMargin: root.inset + 8
++        anchors.bottomMargin: root.inset + 6
++        height: 34
+     }
+ }
+diff --git a/src/server/src/ui/qml/launcher/LauncherWindow.qml b/src/server/src/ui/qml/launcher/LauncherWindow.qml
+index de5c88f..46c6afb 100644
+--- a/src/server/src/ui/qml/launcher/LauncherWindow.qml
++++ b/src/server/src/ui/qml/launcher/LauncherWindow.qml
+@@ -15,15 +15,20 @@ LauncherWindowBase {
+     property color csdShadowColor: Config.withAlpha(Theme.csdShadowColor, Theme.csdShadowColor.a * Config.windowOpacity)
+     property bool nativeChrome: false
+     property bool autoPlaceOnShow: true
+-    property Component contentEffect: null
++    appearance: LauncherAppearance {
++        layered: root.contentEffect !== null
++    }
++    property Component contentEffect: root.statusBarOverlap > 0 && root.pageFooter === null ? footerFade : null
++    Component {
++        id: footerFade
++        ScrollFade {
++            bottomFade: root.statusBarOverlap + root.appearance.contentBottomInset
++        }
++    }
+     property Component searchBarComponent: SearchBar {
+         commandView: root.commandView
+     }
+     property Component statusBarComponent: LauncherStatusBar {
+-        backdrop: root.popupBackdrop
+-        windowRadius: root.cornerRadius
+-        windowHeight: root._h
+-        windowWidth: root._w
+         inset: root.appearance.contentInset
+     }
+     readonly property Item commandView: (commandStack.currentItem as LauncherPage)?.view ?? null
+@@ -153,7 +158,7 @@ LauncherWindowBase {
+ 
+                 Item {
+                     Layout.fillWidth: true
+-                    Layout.preferredHeight: root.headerOverlap > 0 ? 0 : root.headerHeight
++                    Layout.preferredHeight: root.headerOverlap > 0 ? 0 : root.headerHeight - (root.pageHeader === null && !root.appearance.searchDividerVisible ? 4 : 0)
+                     visible: root.headerVisible
+                 }
+ 
+diff --git a/src/server/src/ui/qml/launcher/SearchBar.qml b/src/server/src/ui/qml/launcher/SearchBar.qml
+index 8c40467..d24ff32 100644
+--- a/src/server/src/ui/qml/launcher/SearchBar.qml
++++ b/src/server/src/ui/qml/launcher/SearchBar.qml
+@@ -383,7 +383,7 @@ Item {
+             source: Launcher.searchAccessoryUrl
+             visible: active
+             Layout.alignment: Qt.AlignVCenter
+-            Layout.preferredWidth: root.flatAccessories && item instanceof SearchableDropdown ? Math.min(200, (item as SearchableDropdown).preferredWidth) : 200
++            Layout.preferredWidth: item instanceof SearchableDropdown && (root.flatAccessories || (item as SearchableDropdown).plain) ? Math.min(200, (item as SearchableDropdown).preferredWidth) : 200
+         }
+ 
+         Binding {
+diff --git a/src/server/src/ui/qml/list/SelectableDelegate.qml b/src/server/src/ui/qml/list/SelectableDelegate.qml
+index 949cb29..910a8dc 100644
+--- a/src/server/src/ui/qml/list/SelectableDelegate.qml
++++ b/src/server/src/ui/qml/list/SelectableDelegate.qml
+@@ -41,6 +41,8 @@ Item {
+ 
+     SourceBlendRect {
+         anchors.fill: parent
++        anchors.topMargin: 1
++        anchors.bottomMargin: 1
+         anchors.leftMargin: root.appearance.rowInset
+         anchors.rightMargin: root.appearance.rowInset
+         radius: root.appearance.rowRadius
+diff --git a/src/server/src/ui/qml/views/ClipboardHistoryView.qml b/src/server/src/ui/qml/views/ClipboardHistoryView.qml
+index 6afb49b..299b7b5 100644
+--- a/src/server/src/ui/qml/views/ClipboardHistoryView.qml
++++ b/src/server/src/ui/qml/views/ClipboardHistoryView.qml
+@@ -23,171 +23,114 @@ Item {
+         return listView.moveSectionDown();
+     }
+ 
+-    ColumnLayout {
++    GenericListView {
++        id: listView
+         anchors.fill: parent
+-        spacing: 0
+ 
+-        RowLayout {
+-            Layout.fillWidth: true
+-            Layout.preferredHeight: 41
+-            Layout.leftMargin: 15
+-            Layout.rightMargin: 15
+-            spacing: 8
+-
+-            Text {
+-                text: root.host.itemCountText
+-                color: Theme.foreground
+-                font.pointSize: Theme.regularFontSize
+-            }
+-
+-            Item {
+-                Layout.fillWidth: true
+-            }
+-
+-            Text {
+-                text: root.host.clipboardStatusText
+-                color: Theme.textMuted
+-                font.pointSize: Theme.smallerFontSize
+-            }
+-
+-            Item {
+-                visible: root.host.clipboardStatusIcon !== ""
+-                Layout.preferredWidth: 20
+-                Layout.preferredHeight: 20
+-                opacity: statusMouseArea.containsMouse ? 1.0 : 0.6
+-
+-                ViciImage {
+-                    anchors.fill: parent
+-                    source: root.host.clipboardStatusIcon
+-                    sourceSize.width: 20
+-                    sourceSize.height: 20
+-                }
+-
+-                MouseArea {
+-                    id: statusMouseArea
+-                    anchors.fill: parent
+-                    hoverEnabled: true
+-                    cursorShape: root.host.canToggleMonitoring ? Qt.PointingHandCursor : Qt.ArrowCursor
+-                    enabled: root.host.canToggleMonitoring
+-                    onClicked: root.host.toggleMonitoring()
++        listModel: root.host.listModel
++        model: root.host.listModel
++        autoWireModel: true
++        selectFirstOnReset: root.host.listModel.selectFirstOnReset
++        detailComponent: detailPanel
++        detailVisible: root.host.hasDetail
++
++        delegate: Loader {
++            id: delegateLoader
++            width: ListView.view.width
++
++            required property int index
++            required property bool isSection
++            required property bool isSelectable
++            required property int quickAccessIndex
++            required property string sectionName
++            required property string title
++            required property string subtitle
++            required property string iconSource
++            required property var itemAccessory
++            required property bool isPinned
++            required property bool isTagged
++            required property bool isDraggable
++
++            sourceComponent: isSection ? sectionComponent : itemComponent
++
++            Component {
++                id: sectionComponent
++                Item {
++                    width: 1
++                    height: 0
+                 }
+             }
+-        }
+-
+-        ContentDivider {
+-            Layout.fillWidth: true
+-        }
+-
+-        GenericListView {
+-            id: listView
+-            Layout.fillWidth: true
+-            Layout.fillHeight: true
+ 
+-            listModel: root.host.listModel
+-            model: root.host.listModel
+-            autoWireModel: true
+-            selectFirstOnReset: root.host.listModel.selectFirstOnReset
+-            detailComponent: detailPanel
+-            detailVisible: root.host.hasDetail
+-
+-            delegate: Loader {
+-                id: delegateLoader
+-                width: ListView.view.width
+-
+-                required property int index
+-                required property bool isSection
+-                required property bool isSelectable
+-                required property int quickAccessIndex
+-                required property string sectionName
+-                required property string title
+-                required property string subtitle
+-                required property string iconSource
+-                required property var itemAccessory
+-                required property bool isPinned
+-                required property bool isTagged
+-                required property bool isDraggable
+-
+-                sourceComponent: isSection ? sectionComponent : itemComponent
+-
+-                Component {
+-                    id: sectionComponent
+-                    Item {
+-                        width: 1
+-                        height: 0
++            Component {
++                id: itemComponent
++                SelectableDelegate {
++                    id: itemDelegate
++                    width: delegateLoader.width
++                    height: 50
++                    quickAccessIndex: delegateLoader.quickAccessIndex
++                    selected: listView.currentIndex === delegateLoader.index
++                    onClicked: listView.currentIndex = delegateLoader.index
++                    onActivated: listView.itemActivated(delegateLoader.index)
++                    draggable: delegateLoader.isDraggable
++                    onDragRequested: function (source) {
++                        listView.currentIndex = delegateLoader.index;
++                        root.host.listModel.startDrag(delegateLoader.index, source);
+                     }
+-                }
+ 
+-                Component {
+-                    id: itemComponent
+-                    SelectableDelegate {
+-                        id: itemDelegate
+-                        width: delegateLoader.width
+-                        height: 50
+-                        quickAccessIndex: delegateLoader.quickAccessIndex
+-                        selected: listView.currentIndex === delegateLoader.index
+-                        onClicked: listView.currentIndex = delegateLoader.index
+-                        onActivated: listView.itemActivated(delegateLoader.index)
+-                        draggable: delegateLoader.isDraggable
+-                        onDragRequested: function (source) {
+-                            listView.currentIndex = delegateLoader.index;
+-                            root.host.listModel.startDrag(delegateLoader.index, source);
++                    RowLayout {
++                        anchors.fill: parent
++                        anchors.leftMargin: 16
++                        anchors.rightMargin: 16
++                        spacing: 10
++
++                        ViciImage {
++                            visible: delegateLoader.iconSource !== ""
++                            source: delegateLoader.iconSource
++                            Layout.preferredWidth: 25
++                            Layout.preferredHeight: 25
++                            Layout.alignment: Qt.AlignVCenter
+                         }
+ 
+-                        RowLayout {
+-                            anchors.fill: parent
+-                            anchors.leftMargin: 16
+-                            anchors.rightMargin: 16
+-                            spacing: 10
+-
+-                            ViciImage {
+-                                visible: delegateLoader.iconSource !== ""
+-                                source: delegateLoader.iconSource
+-                                Layout.preferredWidth: 25
+-                                Layout.preferredHeight: 25
+-                                Layout.alignment: Qt.AlignVCenter
+-                            }
+-
+-                            ColumnLayout {
++                        ColumnLayout {
++                            Layout.fillWidth: true
++                            spacing: 2
++
++                            Text {
++                                text: delegateLoader.title
++                                textFormat: Text.PlainText
++                                color: itemDelegate.selected ? itemDelegate.appearance.selectedText : Theme.foreground
++                                font.pointSize: Theme.regularFontSize
++                                elide: Text.ElideRight
++                                maximumLineCount: 1
+                                 Layout.fillWidth: true
+-                                spacing: 2
++                            }
+ 
++                            RowLayout {
++                                spacing: 5
++                                ViciImage {
++                                    visible: delegateLoader.isPinned
++                                    source: Img.icon(BuiltinIcon.Pin).withFillColor(Theme.danger)
++                                    sourceSize.width: 14
++                                    sourceSize.height: 14
++                                    Layout.preferredWidth: 14
++                                    Layout.preferredHeight: 14
++                                }
++                                ViciImage {
++                                    visible: delegateLoader.isTagged && !delegateLoader.isPinned
++                                    source: Img.icon(BuiltinIcon.Tag).withFillColor(Theme.accent)
++                                    sourceSize.width: 14
++                                    sourceSize.height: 14
++                                    Layout.preferredWidth: 14
++                                    Layout.preferredHeight: 14
++                                }
+                                 Text {
+-                                    text: delegateLoader.title
+-                                    textFormat: Text.PlainText
+-                                    color: itemDelegate.selected ? itemDelegate.appearance.selectedText : Theme.foreground
+-                                    font.pointSize: Theme.regularFontSize
++                                    text: delegateLoader.subtitle
++                                    color: Theme.textMuted
++                                    font.pointSize: Theme.smallerFontSize
+                                     elide: Text.ElideRight
+                                     maximumLineCount: 1
+                                     Layout.fillWidth: true
+                                 }
+-
+-                                RowLayout {
+-                                    spacing: 5
+-                                    ViciImage {
+-                                        visible: delegateLoader.isPinned
+-                                        source: Img.icon(BuiltinIcon.Pin).withFillColor(Theme.danger)
+-                                        sourceSize.width: 14
+-                                        sourceSize.height: 14
+-                                        Layout.preferredWidth: 14
+-                                        Layout.preferredHeight: 14
+-                                    }
+-                                    ViciImage {
+-                                        visible: delegateLoader.isTagged && !delegateLoader.isPinned
+-                                        source: Img.icon(BuiltinIcon.Tag).withFillColor(Theme.accent)
+-                                        sourceSize.width: 14
+-                                        sourceSize.height: 14
+-                                        Layout.preferredWidth: 14
+-                                        Layout.preferredHeight: 14
+-                                    }
+-                                    Text {
+-                                        text: delegateLoader.subtitle
+-                                        color: Theme.textMuted
+-                                        font.pointSize: Theme.smallerFontSize
+-                                        elide: Text.ElideRight
+-                                        maximumLineCount: 1
+-                                        Layout.fillWidth: true
+-                                    }
+-                                }
+                             }
+                         }
+                     }
+diff --git a/src/server/src/ui/qml/views/RootSearchList.qml b/src/server/src/ui/qml/views/RootSearchList.qml
+index 44cdc6a..8f13718 100644
+--- a/src/server/src/ui/qml/views/RootSearchList.qml
++++ b/src/server/src/ui/qml/views/RootSearchList.qml
+@@ -53,6 +53,8 @@ GenericListView {
+             id: sectionComponent
+             SectionHeader {
+                 width: delegateLoader.width
++                visible: delegateLoader.index !== 0
++                height: delegateLoader.index === 0 ? 0 : appearance.sectionHeaderHeight
+                 text: delegateLoader.sectionName
+             }
+         }
